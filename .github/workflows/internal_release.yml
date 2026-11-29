@@ -38,7 +38,10 @@ jobs:
           [[ "$(gh run view "$RUN_ID" --json url -q .url)" == *"/actions/runs/$RUN_ID"* ]]
       - name: Download candidate from verified run
         env: {GH_TOKEN: '${{ github.token }}', RUN_ID: '${{ inputs.run_id }}'}
-        run: gh run download "$RUN_ID" -n "unsigned-release-${{ inputs.head_sha }}" -D candidate
+        # upload-artifact keeps the APK under its build path next to the root candidate.json.
+        run: |
+          gh run download "$RUN_ID" -n "unsigned-release-${{ inputs.head_sha }}" -D candidate
+          mv candidate/app/build/outputs/apk/release/app-release-unsigned.apk candidate/
       - name: Verify artifact digest and package, then sign
         env:
           HEAD_SHA: ${{ inputs.head_sha }}
