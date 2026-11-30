@@ -59,7 +59,7 @@ android {
                 signingConfigs.getByName("release")
             }
 
-            resValue("string", "app_name", "Ivy Wallet Optimized")
+            resValue("string", "app_name", "AIvy Wallet")
         }
 
         debug {

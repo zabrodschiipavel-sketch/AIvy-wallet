@@ -6,7 +6,7 @@ Approved direction: offline financial records, optional online/manual exchange r
 
 | Stage | Status | Completion gate |
 |---|---|---|
-| 0 — trustworthy baseline and delivery | In progress | Clean checkout builds; unit/screenshot/Android/lint/Detekt/Compose results recorded; negative controls fail |
+| 0 — trustworthy baseline and delivery | Done for M1 (2026-11-30): main Quality green, external release signing | Clean checkout builds; unit/screenshot/Android/lint/Detekt/Compose results recorded; negative controls fail |
 | 1 — data integrity | In progress | Atomic restore/compound writes, safe account lifecycle, truthful import, safe ZIP, failure-injection and populated migration tests |
 | 2 — financial core | Planned | Decimal money, explicit missing FX, stable recurrence instances, versioned backup contracts used by active features |
 | 3 — lifecycle/navigation | In progress, intermediate implementation only | Per-entry ownership, AndroidX navigation, restored routes/drafts, latest-query cancellation and duplicate-save protection |
