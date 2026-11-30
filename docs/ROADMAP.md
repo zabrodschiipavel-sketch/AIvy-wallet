@@ -4,6 +4,8 @@ Approved direction: offline financial records, optional online/manual exchange r
 
 ## Current status
 
+Milestone 1 (first signed test APK) is complete: [v0.1.0](https://github.com/zabrodschiipavel-sketch/AIvy-wallet/releases/tag/v0.1.0) published on 2026-11-30 from main `4eeb7204b`, manually smoke-tested on a phone (install, offline start, Ivy backup import, export/re-import, AI input, basic operations). Milestone 2 = stage 1 (data integrity) plus the deferred upstream API-36 update.
+
 | Stage | Status | Completion gate |
 |---|---|---|
 | 0 — trustworthy baseline and delivery | Done for M1 (2026-11-30): main Quality green, external release signing | Clean checkout builds; unit/screenshot/Android/lint/Detekt/Compose results recorded; negative controls fail |
