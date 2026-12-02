@@ -142,6 +142,51 @@ class BackupRecoveryPlannerTest {
     }
 
     @Test
+    fun conflictingActiveTagDuplicatesAreReported() {
+        val report = BackupRecoveryPlanner.plan(
+            payload.copy(tags = listOf(tag, tag.copy(name = "Different")), transactions = emptyList()),
+        )
+
+        assertEquals(listOf(BackupRecoveryError.ConflictingTagState(tag.id)), report.errors)
+        assertFalse(report.isRecoverable)
+        assertTrue(report.repairCandidates.isEmpty())
+    }
+
+    @Test
+    fun conflictingActiveTransactionDuplicatesAreReported() {
+        val report = BackupRecoveryPlanner.plan(
+            payload.copy(tags = emptyList(), transactions = listOf(transaction, transaction.copy(amount = 13.0))),
+        )
+
+        assertEquals(listOf(BackupRecoveryError.ConflictingTransactionState(transaction.id)), report.errors)
+        assertFalse(report.isRecoverable)
+        assertTrue(report.repairCandidates.isEmpty())
+    }
+
+    @Test
+    fun identicalActiveDuplicatesAreAllowed() {
+        val report = BackupRecoveryPlanner.plan(
+            payload.copy(tags = listOf(tag, tag.copy()), transactions = listOf(transaction, transaction.copy())),
+        )
+
+        assertTrue(report.isClean)
+        assertTrue(report.isRecoverable)
+    }
+
+    @Test
+    fun duplicatesThatDifferOnlyInSyncMetadataAreAllowed() {
+        val report = BackupRecoveryPlanner.plan(
+            payload.copy(
+                tags = listOf(tag, tag.copy(lastSyncedTime = Instant.EPOCH.plusSeconds(1))),
+                transactions = listOf(transaction, transaction.copy(isSynced = !transaction.isSynced)),
+            ),
+        )
+
+        assertTrue(report.isClean)
+        assertTrue(report.isRecoverable)
+    }
+
+    @Test
     fun duplicateAssociationIdIsReportedEvenWhenOneLinkIsDeleted() {
         val report = BackupRecoveryPlanner.plan(
             payload.copy(tags = emptyList(), tagAssociations = listOf(link, link.copy(isDeleted = true))),

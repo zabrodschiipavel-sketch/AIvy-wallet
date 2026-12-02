@@ -45,8 +45,10 @@ internal object BackupRecoveryPlanner {
         val deletedTransactionIds = deletedTransactions.map { it.id }.toSet()
         val activeTransactionIds = activeTransactions.map { it.id }.toSet()
 
-        val conflictingTags = deletedTagIds.intersect(activeTagIds)
-        val conflictingTransactions = deletedTransactionIds.intersect(activeTransactionIds)
+        val conflictingTags = deletedTagIds.intersect(activeTagIds) +
+            conflictingIds(activeTags.map { it.backupMergeValue() }) { it.id }
+        val conflictingTransactions = deletedTransactionIds.intersect(activeTransactionIds) +
+            conflictingIds(activeTransactions.map { it.backupMergeValue() }) { it.id }
         val duplicateAssociations = payload.tagAssociations.groupingBy { it.associationId() }
             .eachCount().filterValues { it > 1 }.keys
         val errors = buildList<BackupRecoveryError> {
@@ -68,6 +70,19 @@ internal object BackupRecoveryPlanner {
             tombstoned = tombstoned.map { it.associationId() }.toPersistentList(),
             errors = errors.toPersistentList(),
         )
+    }
+
+    private fun <T : Any> conflictingIds(records: List<T>, id: (T) -> UUID): Set<UUID> {
+        val firstById = mutableMapOf<UUID, T>()
+        return buildSet {
+            for (record in records) {
+                val key = id(record)
+                val first = firstById.putIfAbsent(key, record)
+                if (first != null && first != record) {
+                    add(key)
+                }
+            }
+        }
     }
 
     private fun TagAssociationEntity.associationId(): TagAssociationId = TagAssociationId(tagId, associatedId)
