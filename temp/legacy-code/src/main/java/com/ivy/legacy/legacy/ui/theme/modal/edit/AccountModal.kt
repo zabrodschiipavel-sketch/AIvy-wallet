@@ -58,6 +58,7 @@ import com.ivy.wallet.ui.theme.modal.ModalTitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import java.util.UUID
+import com.ivy.legacy.R as LegacyR
 
 @Deprecated("Old design system. Use `:ivy-design` and Material3")
 data class AccountModalData(
@@ -97,6 +98,7 @@ fun BoxWithConstraintsScope.AccountModal(
     var includeInBalance by remember(modal) {
         mutableStateOf(account?.includeInBalance ?: true)
     }
+    var archived by remember(modal) { mutableStateOf(account?.archived) }
 
     var amountModalVisible by remember { mutableStateOf(false) }
     var currencyModalVisible by remember { mutableStateOf(false) }
@@ -105,27 +107,7 @@ fun BoxWithConstraintsScope.AccountModal(
     }
 
     val forceNonZeroBalance = modal?.forceNonZeroBalance ?: false
-    val scope = rememberCoroutineScope()
-    val modalId = modal?.id
-    val currentId by rememberUpdatedState(modalId)
-    val currentDismiss by rememberUpdatedState(dismiss)
-    val refreshError = stringResource(R.string.account_saved_refresh_failed)
-    val appContext = LocalContext.current.applicationContext
-    val saveController = remember(modalId) {
-        AccountSaveController(
-            scope = CoroutineScope(scope.coroutineContext + Job(scope.coroutineContext[Job])),
-            isCurrent = { modalId != null && currentId == modalId },
-            onSaved = { result ->
-                if (result == AccountSaveResult.RefreshFailed) {
-                    Toast.makeText(appContext, refreshError, Toast.LENGTH_LONG).show()
-                }
-                currentDismiss()
-            },
-        )
-    }
-    DisposableEffect(saveController) {
-        onDispose { saveController.dispose() }
-    }
+    val saveController = rememberAccountSaveController(modal?.id, dismiss)
     fun submit(balance: Double) {
         saveController.submit {
             save(
@@ -136,6 +118,7 @@ fun BoxWithConstraintsScope.AccountModal(
                 icon = icon,
                 amount = balance,
                 includeInBalance = includeInBalance,
+                archived = archived ?: false,
                 onCreateAccount = onCreateAccount,
                 onEditAccount = onEditAccount,
             )
@@ -208,8 +191,10 @@ fun BoxWithConstraintsScope.AccountModal(
                 AccountBalanceHeader(
                     currencyCode = currencyCode,
                     includeInBalance = includeInBalance,
+                    archived = archived,
                     onCurrencyClick = { saveController.editFields { currencyModalVisible = true } },
                     onIncludeChange = { saveController.editFields { includeInBalance = it } },
+                    onArchiveChange = { saveController.editFields { archived = it } },
                 )
             },
             label = stringResource(R.string.enter_account_balance).uppercase(),
@@ -258,6 +243,31 @@ fun BoxWithConstraintsScope.AccountModal(
     }
 }
 
+@Composable
+private fun rememberAccountSaveController(modalId: UUID?, dismiss: () -> Unit): AccountSaveController {
+    val scope = rememberCoroutineScope()
+    val currentId by rememberUpdatedState(modalId)
+    val currentDismiss by rememberUpdatedState(dismiss)
+    val refreshError = stringResource(R.string.account_saved_refresh_failed)
+    val appContext = LocalContext.current.applicationContext
+    val saveController = remember(modalId) {
+        AccountSaveController(
+            scope = CoroutineScope(scope.coroutineContext + Job(scope.coroutineContext[Job])),
+            isCurrent = { modalId != null && currentId == modalId },
+            onSaved = { result ->
+                if (result == AccountSaveResult.RefreshFailed) {
+                    Toast.makeText(appContext, refreshError, Toast.LENGTH_LONG).show()
+                }
+                currentDismiss()
+            },
+        )
+    }
+    DisposableEffect(saveController) {
+        onDispose { saveController.dispose() }
+    }
+    return saveController
+}
+
 private inline fun AccountSaveController.editFields(action: () -> Unit) {
     if (!isSaving) action()
 }
@@ -278,8 +288,10 @@ private fun ColumnScope.AccountSaveStatus(failed: Boolean, saving: Boolean) {
 private fun ColumnScope.AccountBalanceHeader(
     currencyCode: String,
     includeInBalance: Boolean,
+    archived: Boolean?,
     onCurrencyClick: () -> Unit,
     onIncludeChange: (Boolean) -> Unit,
+    onArchiveChange: (Boolean) -> Unit,
 ) {
     Spacer(Modifier.height(16.dp))
     AccountCurrency(currencyCode = currencyCode, onClick = onCurrencyClick)
@@ -290,6 +302,14 @@ private fun ColumnScope.AccountBalanceHeader(
         checked = includeInBalance,
         onCheckedChange = onIncludeChange,
     )
+    if (archived != null) {
+        IvyCheckboxWithText(
+            modifier = Modifier.align(Alignment.Start).padding(start = 16.dp),
+            text = stringResource(LegacyR.string.account_archived),
+            checked = archived,
+            onCheckedChange = onArchiveChange,
+        )
+    }
 }
 
 private suspend fun save(
@@ -300,6 +320,7 @@ private suspend fun save(
     icon: String?,
     amount: Double,
     includeInBalance: Boolean,
+    archived: Boolean,
 
     onCreateAccount: suspend (CreateAccountData) -> AccountSaveResult,
     onEditAccount: suspend (Account, balance: Double) -> AccountSaveResult,
@@ -310,6 +331,7 @@ private suspend fun save(
                 name = nameTextFieldValue.text.trim(),
                 currency = currency,
                 includeInBalance = includeInBalance,
+                archived = archived,
                 icon = icon,
                 color = color.toArgb()
             ),

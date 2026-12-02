@@ -62,6 +62,7 @@ import com.ivy.wallet.ui.theme.findContrastTextColor
 import com.ivy.wallet.ui.theme.toComposeColor
 import kotlinx.collections.immutable.persistentListOf
 import java.util.UUID
+import com.ivy.legacy.R as LegacyR
 
 @Composable
 fun BoxWithConstraintsScope.AccountsTab() {
@@ -279,7 +280,15 @@ private fun AccountHeader(
             Spacer(Modifier.width(8.dp))
 
             Text(
-                text = account.name.value,
+                text = if (account.archived) {
+                    stringResource(
+                        LegacyR.string.account_archived_name,
+                        account.name.value,
+                        stringResource(LegacyR.string.account_archived),
+                    )
+                } else {
+                    account.name.value
+                },
                 style = UI.typo.b1.style(
                     color = contrastColor,
                     fontWeight = FontWeight.ExtraBold
