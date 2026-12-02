@@ -41,7 +41,7 @@ def lint_errors(text: str) -> list[str]:
     errors = []
     for issue in root.findall("issue"):
         severity = issue.get("severity")
-        if severity not in {"Fatal", "Error", "Warning", "Information", "Informational", "Ignore"}:
+        if severity not in {"Fatal", "Error", "Warning", "Information", "Informational", "Hint", "Ignore"}:
             raise ValueError(f"Missing or unknown lint severity: {severity!r}")
         if severity in {"Fatal", "Error"}:
             errors.append(f"{issue.get('id')}: {issue.get('message', '')}")

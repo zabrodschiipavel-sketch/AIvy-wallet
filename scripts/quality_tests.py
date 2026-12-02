@@ -26,6 +26,7 @@ class LintGateTest(unittest.TestCase):
     def test_valid_empty_report_and_warnings_pass(self):
         self.assertEqual(lint_errors('<issues/>'), [])
         self.assertEqual(lint_errors('<issues><issue id="x" severity="Warning"/></issues>'), [])
+        self.assertEqual(lint_errors('<issues><issue id="x" severity="Hint"/></issues>'), [])
 
     def test_error_and_fatal_fail(self):
         for severity in ("Error", "Fatal"):
