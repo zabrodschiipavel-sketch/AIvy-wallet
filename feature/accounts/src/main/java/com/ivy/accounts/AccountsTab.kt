@@ -62,7 +62,7 @@ import com.ivy.wallet.ui.theme.findContrastTextColor
 import com.ivy.wallet.ui.theme.toComposeColor
 import kotlinx.collections.immutable.persistentListOf
 import java.util.UUID
-import com.ivy.legacy.R as LegacyR
+import com.ivy.accounts.R as AccountsR
 
 @Composable
 fun BoxWithConstraintsScope.AccountsTab() {
@@ -282,9 +282,9 @@ private fun AccountHeader(
             Text(
                 text = if (account.archived) {
                     stringResource(
-                        LegacyR.string.account_archived_name,
+                        AccountsR.string.accounts_archived_name,
                         account.name.value,
-                        stringResource(LegacyR.string.account_archived),
+                        stringResource(AccountsR.string.accounts_archived_label),
                     )
                 } else {
                     account.name.value
