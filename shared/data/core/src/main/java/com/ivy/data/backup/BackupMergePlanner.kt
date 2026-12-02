@@ -2,8 +2,14 @@ package com.ivy.data.backup
 
 import com.ivy.base.model.TransactionType
 import com.ivy.data.db.entity.SettingsEntity
+import com.ivy.data.db.entity.TagEntity
+import com.ivy.data.db.entity.TransactionEntity
 import com.ivy.data.model.primitive.AssetCode
 import java.time.Instant
+
+internal fun TagEntity.backupMergeValue(): TagEntity = copy(lastSyncedTime = Instant.EPOCH)
+
+internal fun TransactionEntity.backupMergeValue(): TransactionEntity = copy(isSynced = false)
 
 internal data class BackupMergePlan(
     val additions: IvyWalletCompleteData,
@@ -222,9 +228,9 @@ internal object BackupMergePlanner {
             loans = active.loans.map { it.copy(isSynced = false) },
             loanRecords = active.loanRecords.map { it.copy(isSynced = false) },
             plannedPaymentRules = active.plannedPaymentRules.map { it.copy(isSynced = false) },
-            transactions = active.transactions.map { it.copy(isSynced = false) },
+            transactions = active.transactions.map { it.backupMergeValue() },
             settings = active.settings.map { it.copy(isSynced = false) },
-            tags = active.tags.map { it.copy(lastSyncedTime = Instant.EPOCH) },
+            tags = active.tags.map { it.backupMergeValue() },
             tagAssociations = active.tagAssociations.map {
                 it.copy(lastSyncedTime = Instant.EPOCH)
             },
