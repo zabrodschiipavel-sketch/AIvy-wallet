@@ -268,7 +268,7 @@ class EditPlannedViewModel @Inject constructor(
             transactionType = screen.type
             editMode = screen.plannedPaymentRuleId != null
 
-            val accounts = accountsAct(Unit)
+            val accounts = selectableAccounts()
             if (accounts.isEmpty()) {
                 nav.back()
                 return@launch
@@ -287,7 +287,7 @@ class EditPlannedViewModel @Inject constructor(
                 oneTime = false,
                 type = screen.type,
                 amount = screen.amount ?: 0.0,
-                accountId = screen.accountId ?: accounts.first().id,
+                accountId = accounts.firstOrNull { it.id == screen.accountId }?.id ?: accounts.first().id,
                 categoryId = screen.categoryId,
                 title = screen.title,
                 description = screen.description
@@ -500,7 +500,12 @@ class EditPlannedViewModel @Inject constructor(
     }
 
     suspend fun createAccount(data: CreateAccountData): AccountSaveResult {
-        return accountCreator.createAccount(data) { accounts = accountsAct(Unit) }
+        return accountCreator.createAccount(data) { accounts = selectableAccounts() }
+    }
+
+    private suspend fun selectableAccounts(): ImmutableList<Account> {
+        val all = accountsAct(Unit)
+        return if (editMode) all else all.filterNot(Account::archived).toImmutableList()
     }
 
     private fun reset() {

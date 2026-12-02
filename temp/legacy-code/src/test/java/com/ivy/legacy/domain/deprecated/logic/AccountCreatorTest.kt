@@ -3,6 +3,10 @@ package com.ivy.legacy.domain.deprecated.logic
 import androidx.compose.ui.graphics.Color
 import com.ivy.base.model.AccountSaveResult
 import com.ivy.data.account.AccountBalanceWriteCommand
+import com.ivy.data.model.AccountHistoryException
+import com.ivy.data.model.AccountId
+import com.ivy.legacy.datamodel.Account
+import com.ivy.ui.account.AccountSaveController
 import com.ivy.wallet.domain.deprecated.logic.model.CreateAccountData
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -10,12 +14,16 @@ import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import com.ivy.data.model.Account as DomainAccount
 
 class AccountCreatorTest {
     private val writer = mockk<AccountBalanceWriteCommand>()
@@ -95,4 +103,81 @@ class AccountCreatorTest {
         assertEquals(AccountSaveResult.RefreshFailed, result)
         coVerify(exactly = 1) { writer.save(any(), any()) }
     }
+
+    @Test
+    fun archivesExistingAccountThroughConfirmedWrite() = runBlocking {
+        assertArchiveStateSaved(archived = true)
+    }
+
+    @Test
+    fun unarchivesExistingAccountThroughConfirmedWrite() = runBlocking {
+        assertArchiveStateSaved(archived = false)
+    }
+
+    @Test
+    fun rejectedArchiveKeepsDraftOpenAndRetriesWithArchiveChecked() = runBlocking {
+        val draft = existingAccount(archived = false).copy(archived = true)
+        coEvery { writer.save(any(), any()) } coAnswers {
+            assertTrue(firstArg<suspend () -> DomainAccount>().invoke().archived)
+            throw AccountHistoryException(
+                "Move or remove this account's active planned payment rules before archiving it."
+            )
+        }
+        var refreshed = false
+        var closedWith: AccountSaveResult? = null
+        val controller = coroutineScope {
+            val saveController = AccountSaveController(
+                scope = this,
+                isCurrent = { true },
+                onSaved = { closedWith = it },
+            )
+            val saveDraft: suspend () -> AccountSaveResult = {
+                creator.editAccount(draft, 0.0) { refreshed = true }
+            }
+            saveController.submit(saveDraft)
+            coroutineContext.job.children.single().join()
+
+            assertTrue(saveController.failed)
+            assertFalse(saveController.isSaving)
+            assertEquals(null, closedWith)
+            assertFalse(refreshed)
+            coVerify(exactly = 1) { writer.save(any(), any()) }
+
+            coEvery { writer.save(any(), any()) } coAnswers {
+                assertTrue(firstArg<suspend () -> DomainAccount>().invoke().archived)
+            }
+            saveController.submit(saveDraft)
+            saveController
+        }
+
+        assertFalse(controller.failed)
+        assertFalse(controller.isSaving)
+        assertEquals(AccountSaveResult.Saved, closedWith)
+        assertTrue(refreshed)
+        coVerify(exactly = 2) { writer.save(any(), any()) }
+    }
+
+    private suspend fun assertArchiveStateSaved(archived: Boolean) {
+        val existing = existingAccount(archived = !archived)
+        coEvery { writer.save(any(), any()) } coAnswers {
+            val saved = firstArg<suspend () -> DomainAccount>().invoke()
+            assertEquals(AccountId(existing.id), saved.id)
+            assertEquals(archived, saved.archived)
+            assertEquals(existing.includeInBalance, saved.includeInBalance)
+        }
+        var refreshed = false
+
+        val result = creator.editAccount(existing.copy(archived = archived), 0.0) { refreshed = true }
+
+        assertEquals(AccountSaveResult.Saved, result)
+        assertTrue(refreshed)
+        coVerify(exactly = 1) { writer.save(any(), any()) }
+    }
+
+    private fun existingAccount(archived: Boolean): Account = Account(
+        name = "Existing synthetic account",
+        color = 0,
+        currency = "USD",
+        archived = archived,
+    )
 }
