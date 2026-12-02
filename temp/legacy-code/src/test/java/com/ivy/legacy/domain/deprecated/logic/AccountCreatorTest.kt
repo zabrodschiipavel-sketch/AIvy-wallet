@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,7 +115,7 @@ class AccountCreatorTest {
     }
 
     @Test
-    fun rejectedArchiveKeepsDraftOpenAndShowsSaveError() = runBlocking {
+    fun rejectedArchiveKeepsDraftOpenAndRetriesWithArchiveChecked() = runBlocking {
         val draft = existingAccount(archived = false).copy(archived = true)
         coEvery { writer.save(any(), any()) } coAnswers {
             assertTrue(firstArg<suspend () -> DomainAccount>().invoke().archived)
@@ -123,22 +124,37 @@ class AccountCreatorTest {
             )
         }
         var refreshed = false
-        var closed = false
+        var closedWith: AccountSaveResult? = null
         val controller = coroutineScope {
             val saveController = AccountSaveController(
                 scope = this,
                 isCurrent = { true },
-                onSaved = { closed = true },
+                onSaved = { closedWith = it },
             )
-            saveController.submit { creator.editAccount(draft, 0.0) { refreshed = true } }
+            val saveDraft: suspend () -> AccountSaveResult = {
+                creator.editAccount(draft, 0.0) { refreshed = true }
+            }
+            saveController.submit(saveDraft)
+            coroutineContext.job.children.single().join()
+
+            assertTrue(saveController.failed)
+            assertFalse(saveController.isSaving)
+            assertEquals(null, closedWith)
+            assertFalse(refreshed)
+            coVerify(exactly = 1) { writer.save(any(), any()) }
+
+            coEvery { writer.save(any(), any()) } coAnswers {
+                assertTrue(firstArg<suspend () -> DomainAccount>().invoke().archived)
+            }
+            saveController.submit(saveDraft)
             saveController
         }
 
-        assertTrue(controller.failed)
+        assertFalse(controller.failed)
         assertFalse(controller.isSaving)
-        assertFalse(closed)
-        assertFalse(refreshed)
-        coVerify(exactly = 1) { writer.save(any(), any()) }
+        assertEquals(AccountSaveResult.Saved, closedWith)
+        assertTrue(refreshed)
+        coVerify(exactly = 2) { writer.save(any(), any()) }
     }
 
     private suspend fun assertArchiveStateSaved(archived: Boolean) {
