@@ -5,6 +5,8 @@ import com.ivy.data.db.entity.AccountEntity
 import com.ivy.data.db.entity.TagAssociationEntity
 import com.ivy.data.db.entity.TagEntity
 import com.ivy.data.db.entity.TransactionEntity
+import com.ivy.data.model.TagId
+import com.ivy.data.model.TransactionId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,7 +34,9 @@ class BackupRecoveryPlannerTest {
         lastSyncedTime = Instant.EPOCH,
     )
     private val link = TagAssociationEntity(tag.id, transaction.id, Instant.EPOCH, false)
-    private val associationId = TagAssociationId(tag.id, transaction.id)
+    private val tagId = TagId(tag.id)
+    private val transactionId = TransactionId(transaction.id)
+    private val associationKey = TagAssociationKey(tagId, transactionId)
     private val payload = IvyWalletCompleteData(
         formatVersion = 2,
         accounts = listOf(account),
@@ -64,7 +68,7 @@ class BackupRecoveryPlannerTest {
         val report = BackupRecoveryPlanner.plan(payload.copy(tags = emptyList()))
 
         assertEquals(
-            listOf(TagAssociationRepairCandidate(associationId, MissingTagAssociationSide.TAG, tag.id, null)),
+            listOf(TagAssociationRepairCandidate(associationKey, MissingTagAssociationSide.TAG, tagId, null)),
             report.repairCandidates,
         )
         assertTrue(report.isRecoverable)
@@ -76,7 +80,7 @@ class BackupRecoveryPlannerTest {
         val report = BackupRecoveryPlanner.plan(payload.copy(transactions = emptyList()))
 
         assertEquals(
-            TagAssociationRepairCandidate(associationId, MissingTagAssociationSide.TRANSACTION, null, transaction.id),
+            TagAssociationRepairCandidate(associationKey, MissingTagAssociationSide.TRANSACTION, null, transactionId),
             report.repairCandidates.single(),
         )
     }
@@ -86,7 +90,7 @@ class BackupRecoveryPlannerTest {
         val report = BackupRecoveryPlanner.plan(payload.copy(tags = emptyList(), transactions = emptyList()))
 
         assertEquals(
-            TagAssociationRepairCandidate(associationId, MissingTagAssociationSide.BOTH, tag.id, transaction.id),
+            TagAssociationRepairCandidate(associationKey, MissingTagAssociationSide.BOTH, tagId, transactionId),
             report.repairCandidates.single(),
         )
     }
@@ -95,7 +99,7 @@ class BackupRecoveryPlannerTest {
     fun tombstonedTagIsReviewOnly() {
         val report = BackupRecoveryPlanner.plan(payload.copy(tags = listOf(tag.copy(isDeleted = true))))
 
-        assertEquals(listOf(associationId), report.tombstoned)
+        assertEquals(listOf(associationKey), report.tombstoned)
         assertTrue(report.isClean)
     }
 
@@ -105,7 +109,7 @@ class BackupRecoveryPlannerTest {
             payload.copy(transactions = listOf(transaction.copy(isDeleted = true))),
         )
 
-        assertEquals(listOf(associationId), report.tombstoned)
+        assertEquals(listOf(associationKey), report.tombstoned)
         assertTrue(report.isClean)
     }
 
@@ -115,7 +119,7 @@ class BackupRecoveryPlannerTest {
             payload.copy(tags = emptyList(), transactions = listOf(transaction.copy(isDeleted = true))),
         )
 
-        assertEquals(listOf(associationId), report.tombstoned)
+        assertEquals(listOf(associationKey), report.tombstoned)
         assertTrue(report.isClean)
     }
 
@@ -130,8 +134,8 @@ class BackupRecoveryPlannerTest {
 
         assertEquals(
             listOf(
-                BackupRecoveryError.ConflictingTagState(tag.id),
-                BackupRecoveryError.ConflictingTransactionState(transaction.id),
+                BackupRecoveryError.ConflictingTagState(tagId),
+                BackupRecoveryError.ConflictingTransactionState(transactionId),
             ),
             report.errors,
         )
@@ -147,7 +151,7 @@ class BackupRecoveryPlannerTest {
             payload.copy(tags = listOf(tag, tag.copy(name = "Different")), transactions = emptyList()),
         )
 
-        assertEquals(listOf(BackupRecoveryError.ConflictingTagState(tag.id)), report.errors)
+        assertEquals(listOf(BackupRecoveryError.ConflictingTagState(tagId)), report.errors)
         assertFalse(report.isRecoverable)
         assertTrue(report.repairCandidates.isEmpty())
     }
@@ -158,7 +162,7 @@ class BackupRecoveryPlannerTest {
             payload.copy(tags = emptyList(), transactions = listOf(transaction, transaction.copy(amount = 13.0))),
         )
 
-        assertEquals(listOf(BackupRecoveryError.ConflictingTransactionState(transaction.id)), report.errors)
+        assertEquals(listOf(BackupRecoveryError.ConflictingTransactionState(transactionId)), report.errors)
         assertFalse(report.isRecoverable)
         assertTrue(report.repairCandidates.isEmpty())
     }
@@ -187,12 +191,12 @@ class BackupRecoveryPlannerTest {
     }
 
     @Test
-    fun duplicateAssociationIdIsReportedEvenWhenOneLinkIsDeleted() {
+    fun duplicateAssociationKeyIsReportedEvenWhenOneLinkIsDeleted() {
         val report = BackupRecoveryPlanner.plan(
             payload.copy(tags = emptyList(), tagAssociations = listOf(link, link.copy(isDeleted = true))),
         )
 
-        assertEquals(listOf(BackupRecoveryError.DuplicateAssociationId(associationId)), report.errors)
+        assertEquals(listOf(BackupRecoveryError.DuplicateAssociationKey(associationKey)), report.errors)
         assertFalse(report.isRecoverable)
         assertTrue(report.repairCandidates.isEmpty())
     }
@@ -213,7 +217,7 @@ class BackupRecoveryPlannerTest {
             payload.copy(tags = emptyList(), omittedDeletedTagAssociations = Int.MAX_VALUE),
         )
 
-        assertEquals(associationId, report.repairCandidates.single().associationId)
+        assertEquals(associationKey, report.repairCandidates.single().associationKey)
         assertTrue(report.tombstoned.isEmpty())
         assertTrue(report.isRecoverable)
     }
@@ -230,7 +234,7 @@ class BackupRecoveryPlannerTest {
 
         val report = BackupRecoveryPlanner.plan(input)
 
-        assertEquals(missingTagLink.tagId, report.repairCandidates.single().missingTagId)
+        assertEquals(TagId(missingTagLink.tagId), report.repairCandidates.single().missingTag)
         assertEquals(payload.copy(tagAssociations = originalLinks), input)
     }
 }
