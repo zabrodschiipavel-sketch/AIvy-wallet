@@ -1,5 +1,8 @@
 package com.ivy.data.backup
 
+import com.ivy.data.db.entity.TagAssociationEntity
+import java.util.UUID
+
 internal fun IvyWalletCompleteData.activeRecords(): IvyWalletCompleteData {
     require(omittedDeletedTagAssociations >= 0) { "Invalid omitted tag association count" }
     val deletedTagIds = tags.filter { it.isDeleted }.map { it.id }.toSet()
@@ -11,7 +14,7 @@ internal fun IvyWalletCompleteData.activeRecords(): IvyWalletCompleteData {
         "Conflicting transaction deletion states"
     }
     val liveLinks = tagAssociations.filter { !it.isDeleted }
-    val newOmitted = liveLinks.count { it.tagId in deletedTagIds || it.associatedId in deletedTransactionIds }
+    val activeLinks = liveLinks.filterNot { it.hasDeletedEndpoint(deletedTagIds, deletedTransactionIds) }
     return copy(
         accounts = accounts.filter { !it.isDeleted },
         budgets = budgets.filter { !it.isDeleted },
@@ -22,7 +25,10 @@ internal fun IvyWalletCompleteData.activeRecords(): IvyWalletCompleteData {
         settings = settings.filter { !it.isDeleted },
         transactions = transactions.filter { !it.isDeleted },
         tags = tags.filter { !it.isDeleted },
-        tagAssociations = liveLinks.filter { it.tagId !in deletedTagIds && it.associatedId !in deletedTransactionIds },
-        omittedDeletedTagAssociations = Math.addExact(omittedDeletedTagAssociations, newOmitted),
+        tagAssociations = activeLinks,
+        omittedDeletedTagAssociations = Math.addExact(omittedDeletedTagAssociations, liveLinks.size - activeLinks.size),
     )
 }
+
+internal fun TagAssociationEntity.hasDeletedEndpoint(deletedTags: Set<UUID>, deletedTransactions: Set<UUID>): Boolean =
+    tagId in deletedTags || associatedId in deletedTransactions
